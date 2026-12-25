@@ -1,97 +1,71 @@
-# UltimateChatRestorer
+# Telegram Chat Converter
 
-**UltimateChatRestorer** is a Python project that provides a script to convert Telegram chat exports (in JSON format) into a text file that resembles WhatsApp’s chat format. You can then import the converted chat back into Telegram.
+Move the history of a Telegram chat into another Telegram chat, for example after changing accounts.
 
+The converter turns a Telegram export into the WhatsApp chat format, which Telegram's import feature accepts. It runs in your web browser. There is nothing to install, and your messages are not uploaded anywhere by the converter.
 
-## Prerequisites
+**Status:** early version. Try it with a small chat before relying on it.
 
-### 1. Install Python
+## What you need
 
-You’ll need to have Python installed on your computer. Python is available for free and can be downloaded from [python.org](https://www.python.org/downloads/).
+- A computer with Chrome, Edge or Firefox
+- Telegram Desktop, to export your chat
+- Telegram on your phone, to import it
+- The file `telegram-chat-converter.html` from this page
 
-- **Windows**: 
-  1. Download and install Python from the [official site](https://www.python.org/downloads/).
-  2. During installation, make sure to check the box that says "Add Python to PATH."
-- **Mac**:
-  1. Python 3.x is usually pre-installed on MacOS. You can verify it by opening Terminal and typing `python3 --version`.
-  2. If not installed, download it from [python.org](https://www.python.org/downloads/mac-osx/).
-- **Linux**:
-  1. Most Linux distributions come with Python pre-installed. You can check by running `python3 --version` in your terminal.
+## Step 1: Download the converter
 
-### 2. Prepare Your Telegram Export
+1. Click `telegram-chat-converter.html` in the file list at the top of this page.
+2. Click the download button (an arrow pointing down, near the top right of the file).
+3. Find the file in your Downloads folder.
 
-Export your Telegram chat as a JSON file by following Telegram’s export instructions. Name the file `result.json`.
+## Step 2: Export your chat
 
-## Step-by-Step Guide
+1. Open Telegram Desktop on your computer and open the chat.
+2. Click the three dots in the top right corner, then **Export chat history**.
+3. Tick photos, videos, voice messages and files, and raise the size limit if needed.
+4. Choose **JSON** as the format (recommended). HTML also works.
+5. Click **Export** and wait for it to finish.
 
-### 1. Download the Script
+## Step 3: Convert it
 
-Save the Python script (`The Ultimate Chat restorer.py`) to a directory on your computer where your `result.json` file is also located.
+1. Double-click `telegram-chat-converter.html`. It opens in your browser.
+2. Choose the format you exported, JSON or HTML.
+3. Choose the folder that Telegram created. Your browser may call this "uploading", but the files stay on your computer.
+4. Tick your chats and choose the phone you will import on (Android or iPhone).
+5. Click **Convert chats**, then **Save** for each chat. You will get a ZIP file.
 
-### 2. Run the Script
+## Step 4: Import it on your phone
 
-#### On Windows:
+Copy the ZIP file to your phone.
 
-1. Open the folder where you saved the script and `result.json`.
-2. Hold `Shift` and right-click in the folder, then select "Open PowerShell window here" or "Open Command window here."
-3. Type the following command and press Enter:
+- **Android:** unzip it, select the text file together with all the other files, tap **Share** and choose **Telegram**.
+- **iPhone:** open the **Files** app, press and hold the ZIP file, tap **Share** and choose **Telegram**.
 
-   ```bash
-   python "The Ultimate Chat restorer.py"
-   ```
+Then choose where the messages should go: a contact who has also saved your number, or a group where you are an admin.
 
-#### On Mac:
+## What to expect
 
-1. Open Terminal (you can find it in Applications > Utilities).
-2. Navigate to the folder where your script and `result.json` are stored using the `cd` command. For example:
+- Imported messages are marked as imported.
+- Replies appear as quoted text.
+- Reactions and text styling (such as bold) are not kept.
+- Join notices and pinned message notices are left out.
 
-   ```bash
-   cd /path/to/your/folder
-   ```
+## Problems and solutions
 
-3. Run the script with:
+| Problem | What to try |
+|---|---|
+| "No result.json found" | You probably exported as HTML. Choose HTML in the converter. |
+| "No messages.html found" | You probably exported as JSON. Choose JSON in the converter. |
+| The chat is too large or the page freezes | Untick **Include videos**, or export a shorter date range. |
+| Some files show as "Media omitted" | Export again with that media type ticked and a higher size limit. |
+| Text arrives but photos do not | This is a [reported issue with Telegram's import](https://dev.to/s_t_ae6f13c69a431fda2ee4b/telegrams-whatsapp-import-drops-your-photos-why-it-happens-and-how-to-fix-it-3c3o). The converter cannot control this step. |
+| Dates look wrong | Delete the imported messages if Telegram allows it, and report the problem here. |
 
-   ```bash
-   python3 "The Ultimate Chat restorer.py"
-   ```
+## Privacy
 
-#### On Linux:
+Your exported chats contain private messages, including other people's. Keep them somewhere safe, and delete the export and ZIP files when you no longer need them. Never attach them to a bug report.
 
-1. Open your terminal.
-2. Navigate to the directory where the script and `result.json` are located:
+## Reporting a problem
 
-   ```bash
-   cd /path/to/your/folder
-   ```
-
-3. Run the script:
-
-   ```bash
-   python3 "The Ultimate Chat restorer.py"
-   ```
-
-### 3. Check the Output
-
-After running the script, you’ll find a new file named `_chat.txt` in the same folder. This file contains your converted Telegram chat in WhatsApp format.
-
-## Importing the `_chat.txt` into Telegram
-
-1. **Right-click on `_chat.txt`** and choose "Add to archive" (Windows) or "Compress" (Mac/Linux).
-2. **Name the archive**: Set the file name as `WhatsApp Chat - xxxx.zip`, replacing `xxxx` with the name of the user whose chat you’re importing.
-3. **Transfer the file to your phone**: Use a USB cable, email, or any other method to move the `WhatsApp Chat - xxxx.zip` file to your mobile device.
-4. **Open the file on your phone**: Navigate to where you saved the file, and tap on it. Choose the "Share" option.
-5. **Share to Telegram**: In the sharing menu, select the Telegram app.
-6. **Select the contact**: Choose the contact you want to import the chat to, and send the file.
-
-Telegram will automatically recognize the file as a chat history and import it accordingly.
-
-## Troubleshooting
-
-If you encounter any issues, please make sure:
-- You have Python installed and properly configured.
-- Your Telegram export file is correctly named `result.json`.
-- The script and the JSON file are in the same directory.
-
-## Contributing
-
-Contributions are welcome! If you find any issues or have ideas for improvements, please open an issue or submit a pull request.
+Open the **Issues** tab and describe what you did, what you expected and what happened. Include your phone type, your browser and the export format. Do not include real messages or names.
