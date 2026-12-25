@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Telegram chat converter</title>
+<style>
+:root{color-scheme:light dark;--bg:#eef4f8;--card:#fff;--ink:#14293a;--line:#c5d6e2;--go:#1668a8}
+@media (prefers-color-scheme:dark){:root{--bg:#101c26;--card:#192a37;--ink:#e8f1f7;--line:#355063;--go:#3b8fd0}}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 system-ui,sans-serif}
+main{max-width:36rem;margin:auto;padding:1.5rem 1rem}
+h1{font-size:1.7rem;line-height:1.2}
+ol{padding:0 0 0 1.4rem}
+ol>li{margin-bottom:1.6rem}
+h2{font-size:1.15rem;margin:0 0 .4rem}
+button,.save{font:inherit;background:var(--go);color:#fff;border:0;border-radius:.4rem;padding:.7rem 1.1rem;cursor:pointer;display:inline-block;margin:.3rem 0;text-decoration:none}
+button:disabled{opacity:.45;cursor:default}
+label{display:block;padding:.25rem 0}
+#chats{max-height:14rem;overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:.4rem;padding:0 .8rem}
+#chats:empty{display:none}
+input[type=file]{max-width:100%}
+</style>
+</head>
+<body>
+<main>
+<h1>Move your Telegram chats into another Telegram chat</h1>
+<p>Your messages stay on this computer. Nothing is uploaded. Try one small chat first.</p>
+<ol>
+<li><h2>Export from Telegram on your computer</h2>
+In Telegram Desktop, open the chat, press ⋮, then <b>Export chat history</b>. Tick photos, videos and files, raise the size limit, and choose <b>JSON</b> (best) or <b>HTML</b> as the format.</li>
+<li><h2>Choose the exported folder</h2>
+<label><input type="radio" name="format" value="json" checked> My export is JSON (it has a result.json file)</label>
+<label><input type="radio" name="format" value="html"> My export is HTML (it has a messages.html file)</label>
+<input type="file" id="folder" webkitdirectory multiple aria-label="Exported folder">
+<p>Your browser may say “upload”. The files are only read on this computer.</p></li>
+<li><h2>Pick your chats and phone</h2>
+<div id="chats"></div>
+<label><input type="radio" name="style" value="android" checked> I’ll import on an Android phone</label>
+<label><input type="radio" name="style" value="ios"> I’ll import on an iPhone</label>
+<label><input type="checkbox" id="video" checked> Include videos</label>
+<button id="go" disabled>Convert chats</button>
+<p id="status" role="status"></p>
+<div id="results"></div></li>
+<li><h2>Send it to Telegram on your phone</h2>
+Copy the ZIP file to your phone.
+<p><b>Android:</b> unzip it, select the text file and all the other files, press Share and choose Telegram.</p>
+<p><b>iPhone:</b> in the Files app, press and hold the ZIP, press Share and choose Telegram.</p>
+Then pick a contact who also has you saved, or a group where you are an admin. Check that the dates and photos look right.</li>
+</ol>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const LRM = "\u200e";
+let files = new Map(), chats = [];
+
+const nameOf = c => c.name || (c.type === "saved_messages" ? "Saved Messages" : "Chat " + c.id);
+const safe = s => s.replace(/[<>:"\/\\|?*\x00-\x1f]/g, "_").slice(0, 60).replace(/^[. ]+|[. ]+$/g, "") || "chat";
+
+const folderOf = f => f.webkitRelativePath.slice(0, -f.name.length);
+const readText = async f => (await f.text()).replace(/^\uFEFF/, "");
+
+async function loadJson(all) {
+  const json = all.filter(f => f.name === "result.json")
+    .sort((a, b) => a.webkitRelativePath.length - b.webkitRelativePath.length)[0];
+  if (!json) throw Error("No result.json found. If your export has messages.html, choose HTML above.");
+  const data = JSON.parse(await readText(json));
+  const list = data.messages ? [data] : [...(data.chats?.list || []), ...(data.left_chats?.list || [])];
+  list.forEach(c => c.dir = folderOf(json));
+  return list;
+}
+
+// Text of an element, keeping line breaks and the addresses behind links.
+function htmlText(el) {
+  if (!el) return "";
+  const copy = el.cloneNode(true);
+  copy.querySelectorAll("br").forEach(x => x.replaceWith("\n"));
+  copy.querySelectorAll("a[href^=http]").forEach(x => {
+    if (!x.textContent.includes("://") && !x.getAttribute("href").endsWith(x.textContent)) x.append(` (${x.getAttribute("href")})`);
+  });
+  return copy.textContent.trim();
+}
+
+function htmlMessage(el, state) {
+  const body = el.querySelector(":scope > .body");
+  const date = body?.querySelector(":scope > .date")?.title.match(/(\d\d)\.(\d\d)\.(\d{4}) (\d\d:\d\d:\d\d)/);
+  if (!date) return null;
+  // "Joined" messages have no name: they belong to the previous sender.
+  const from = body.querySelector(":scope > .from_name");
+  if (from) state.sender = htmlText(from);
+  else if (!el.classList.contains("joined")) state.sender = "";
+  const m = {type: "message", id: Number(el.id.replace("message", "")), from: state.sender,
+    date: `${date[3]}-${date[2]}-${date[1]}T${date[4]}`,
+    text: htmlText(el.querySelector(".body > .text"))};
+  const reply = el.querySelector(".reply_to a")?.getAttribute("href")?.match(/message(\d+)$/);
+  if (reply) m.reply_to_message_id = Number(reply[1]);
+  const forward = el.querySelector(".forwarded > .from_name");
+  if (forward) m.forwarded_from = forward.firstChild.textContent.trim();
+
+  const wrap = el.querySelector(".media_wrap");
+  if (!wrap) return m;
+  const link = wrap.querySelector("a[href]"), href = link?.getAttribute("href") || "";
+  const has = c => wrap.querySelector("." + c);
+  if (has("media_location") || has("media_contact") || has("media_poll") || has("media_game") || has("media_invoice") || has("media_call")) {
+    m.text = [htmlText(wrap).replace(/\s*\n\s*/g, "\n"), href.startsWith("http") ? href : "", m.text].filter(Boolean).join("\n");
+  } else if (link && !/^[a-z]+:/i.test(href)) {
+    const path = decodeURIComponent(href);
+    if (has("photo_wrap") || has("media_photo")) m.photo = path;
+    else {
+      m.file = path;
+      m.media_type = has("media_voice_message") ? "voice_message" :
+        has("video_file_wrap") || has("media_video") || has("animated_wrap") ? "video_file" :
+        has("media_audio_file") ? "audio_file" : has("sticker_wrap") ? "sticker" : "file";
+    }
+  } else {
+    // No file link: the media was left out of the export.
+    m.file = "not included";
+    m.media_type = has("media_video") ? "video_file" : "file";
+  }
+  return m;
+}
+
+async function loadHtml(all) {
+  const pages = all.filter(f => /^messages\d*\.html$/.test(f.name));
+  if (!pages.length) throw Error("No messages.html found. If your export has result.json, choose JSON above.");
+  const number = f => Number(f.name.match(/\d+/)?.[0] || 1);
+  pages.sort((a, b) => folderOf(a).localeCompare(folderOf(b)) || number(a) - number(b));
+  const folders = new Map();
+  for (const page of pages) {
+    const doc = new DOMParser().parseFromString(await readText(page), "text/html");
+    const dir = folderOf(page);
+    if (!folders.has(dir)) folders.set(dir, {dir, id: folders.size + 1, messages: [], state: {sender: ""},
+      name: doc.querySelector(".page_header .text")?.textContent.trim()});
+    const chat = folders.get(dir);
+    for (const el of doc.querySelectorAll(".message.default")) {
+      const m = htmlMessage(el, chat.state);
+      if (m) chat.messages.push(m);
+    }
+  }
+  return [...folders.values()].filter(c => c.messages.length);
+}
+
+async function load() {
+  $("chats").textContent = $("results").textContent = "";
+  $("go").disabled = true;
+  const all = [...$("folder").files];
+  if (!all.length) return;
+  files = new Map(all.map(f => [f.webkitRelativePath, f]));
+  $("status").textContent = "Reading your export…";
+  try {
+    const format = document.querySelector("[name=format]:checked").value;
+    chats = await (format === "html" ? loadHtml : loadJson)(all);
+  } catch (err) {
+    return $("status").textContent = err instanceof SyntaxError || err instanceof RangeError
+      ? "This export couldn’t be read. It may be too large or incomplete. Try exporting one chat." : err.message;
+  }
+  chats.forEach((c, i) => {
+    const label = document.createElement("label"), box = document.createElement("input");
+    box.type = "checkbox"; box.value = i; box.checked = chats.length === 1;
+    label.append(box, ` ${nameOf(c)} (${(c.messages || []).length} messages)`);
+    $("chats").append(label);
+  });
+  $("status").textContent = chats.length ? "" : "There are no chats in this export.";
+  $("go").disabled = !chats.length;
+}
+$("folder").onchange = load;
+document.querySelectorAll("[name=format]").forEach(r => r.onchange = load);
+
+function plain(m) {
+  const p = m.text_entities?.length ? m.text_entities : m.text || "";
+  if (typeof p === "string") return p;
+  return p.map(x => typeof x === "string" ? x :
+    (x.text || "") + (x.type === "text_link" && x.href ? ` (${x.href})` : "")).join("");
+}
+
+function extras(m) {
+  const out = [], p = m.poll, l = m.location_information, c = m.contact_information;
+  if (p) out.push("Poll: " + p.question, ...(p.answers || []).map(a => `- ${a.text} (${a.voters} votes)`));
+  if (l) out.push(`Location: ${m.place_name || ""} https://maps.google.com/?q=${l.latitude},${l.longitude}`);
+  if (c) out.push(`Contact: ${c.first_name || ""} ${c.last_name || ""} ${c.phone_number || ""}`);
+  return out;
+}
+
+const table = Array.from({length: 256}, (_, n) => {
+  for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1;
+  return n >>> 0;
+});
+async function crc32(blob) {
+  let c = ~0;
+  for (let at = 0; at < blob.size; at += 4194304)
+    for (const b of new Uint8Array(await blob.slice(at, at + 4194304).arrayBuffer()))
+      c = table[(c ^ b) & 255] ^ (c >>> 8);
+  return ~c >>> 0;
+}
+
+// ZIP without compression: media is referenced, not copied into memory.
+async function zip(entries) {
+  const parts = [], dir = [];
+  let offset = 0, dirSize = 0;
+  const record = list => {
+    const v = new DataView(new ArrayBuffer(list.reduce((s, x) => s + x[0], 0)));
+    let at = 0;
+    for (const [n, val] of list) { n === 2 ? v.setUint16(at, val, true) : v.setUint32(at, val, true); at += n; }
+    return new Uint8Array(v.buffer);
+  };
+  for (const [name, blob] of entries) {
+    const n = new TextEncoder().encode(name), crc = await crc32(blob);
+    const common = [[2,20],[2,0x800],[2,0],[2,0],[2,33],[4,crc],[4,blob.size],[4,blob.size],[2,n.length],[2,0]];
+    const local = record([[4,0x04034b50], ...common]);
+    const central = record([[4,0x02014b50],[2,20], ...common, [2,0],[2,0],[2,0],[4,0],[4,offset]]);
+    parts.push(local, n, blob);
+    dir.push(central, n);
+    offset += local.length + n.length + blob.size;
+    dirSize += central.length + n.length;
+  }
+  const end = record([[4,0x06054b50],[2,0],[2,0],[2,entries.length],[2,entries.length],[4,dirSize],[4,offset],[2,0]]);
+  return new Blob([...parts, ...dir, end], {type: "application/zip"});
+}
+
+async function convert(chat, ios, video) {
+  const messages = (chat.messages || []).filter(m => m.type === "message" && !isNaN(new Date(m.date)));
+  messages.sort((a, b) => new Date(a.date) - new Date(b.date));
+  const byId = new Map((chat.messages || []).map(m => [m.id, m]));
+  const lines = [], media = [];
+  let missing = 0, total = 0;
+  for (const m of messages) {
+    const [, y, mo, d, h, mi, s] = m.date.match(/(\d+)-(\d+)-(\d+)T(\d+):(\d+):(\d+)/) || [];
+    if (!y) continue;
+    const who = String(m.from || "Deleted Account").replace(/:/g, "").replace(/\s+/g, " ").trim() || "Unknown";
+    const body = [];
+    if (m.forwarded_from) body.push(`Forwarded from ${m.forwarded_from}:`);
+    const parent = byId.get(m.reply_to_message_id);
+    if (parent) body.push(`Replying to ${parent.from || "Deleted Account"}: “${plain(parent).replace(/\s+/g, " ").slice(0, 60) || "media"}”`);
+    let attached = "";
+    const ref = m.photo || m.file;
+    if (ref) {
+      const file = files.get(chat.dir + ref), type = m.media_type || "";
+      const isVideo = /video|animation/.test(type);
+      if (!file || !file.size || (isVideo && !video) || file.size > 2e9) {
+        missing++;
+        body.push("<Media omitted>");
+      } else {
+        const ext = (ref.match(/\.\w+$/) || [m.photo ? ".jpg" : ".bin"])[0].toLowerCase();
+        const [short, long] = m.photo ? ["IMG","PHOTO"] : type === "voice_message" ? ["PTT","AUDIO"] :
+          isVideo ? ["VID","VIDEO"] : type === "audio_file" ? ["AUD","AUDIO"] :
+          type === "sticker" && ext === ".webp" ? ["STK","STICKER"] : ["DOC","DOC"];
+        const num = String(media.length + 1);
+        const name = ios ? `${num.padStart(8,"0")}-${long}-${y}-${mo}-${d}-${h}-${mi}-${s}${ext}`
+          : `${short}-${y}${mo}${d}-WA${num.padStart(4,"0")}${ext}`;
+        media.push([name, file]);
+        total += file.size;
+        attached = ios ? `${LRM}<attached: ${name}>` : `${LRM}${name} (file attached)`;
+      }
+    }
+    body.push(...extras(m));
+    const text = plain(m);
+    if (text) body.push(...text.split(/\r?\n/));
+    const clean = body.map(l => /^\[?\d{1,4}[.\/-]\d{1,2}[.\/-]\d{1,4},? /.test(l) ? "> " + l : l);
+    if (attached) clean.unshift(attached);
+    const head = ios ? `[${d}/${mo}/${y}, ${h}:${mi}:${s}] ${who}: ` : `${d}/${mo}/${y}, ${h}:${mi} - ${who}: `;
+    lines.push(head + (clean.join("\n") || "<Unsupported message>") + "\n");
+  }
+  if (!lines.length) throw Error("has no messages to convert.");
+  if (total > 3.5e9 || media.length > 65000) throw Error("is too large. Untick videos, or export a shorter date range.");
+  const txt = ios ? "_chat.txt" : `WhatsApp Chat with ${safe(nameOf(chat))}.txt`;
+  const blob = await zip([[txt, new Blob(lines)], ...media]);
+  return {blob, note: `${lines.length} messages, ${media.length} files, ${missing} left out`};
+}
+
+$("go").onclick = async () => {
+  const picked = [...$("chats").querySelectorAll("input:checked")].map(b => chats[b.value]);
+  if (!picked.length) return $("status").textContent = "Tick at least one chat.";
+  const ios = document.querySelector("[name=style]:checked").value === "ios";
+  $("go").disabled = true;
+  $("results").querySelectorAll("a").forEach(a => URL.revokeObjectURL(a.href));
+  $("results").textContent = "";
+  for (const chat of picked) {
+    $("status").textContent = `Converting ${nameOf(chat)}. Large chats take a few minutes.`;
+    const row = document.createElement("p");
+    try {
+      const {blob, note} = await convert(chat, ios, $("video").checked);
+      const a = document.createElement("a");
+      a.className = "save";
+      a.href = URL.createObjectURL(blob);
+      a.download = `${safe(nameOf(chat))}_${chat.id || 0}.zip`;
+      a.textContent = `Save ${nameOf(chat)}`;
+      row.append(a, document.createElement("br"), note);
+    } catch (err) {
+      row.textContent = `${nameOf(chat)} ${err.message}`;
+    }
+    $("results").append(row);
+  }
+  $("status").textContent = "Finished.";
+  $("go").disabled = false;
+};
+</script>
+</body>
+</html>
