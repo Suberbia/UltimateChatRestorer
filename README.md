@@ -1,8 +1,10 @@
 # Telegram Chat Converter
 
-Move the history of a Telegram chat into another Telegram chat, for example after changing accounts.
+Import a Telegram chat backup back into Telegram.
 
-The converter turns a Telegram export into the WhatsApp chat format, which Telegram's import feature accepts. It runs in your web browser. There is nothing to install, and your messages are not uploaded anywhere by the converter.
+If you exported a chat from Telegram and want those messages in Telegram again, this converter is for you. For example, you may have changed accounts, deleted a chat but kept the export, or want to move an old group's history into a new group.
+
+Telegram cannot import its own JSON or HTML exports directly. The converter turns your export into the WhatsApp chat format, which Telegram's import feature accepts. It does not restore the original chat: the messages are added to the chat you choose and marked as imported. It runs in your web browser. There is nothing to install, and your messages are not uploaded anywhere by the converter.
 
 **Status:** early version. Try it with a small chat before relying on it.
 
